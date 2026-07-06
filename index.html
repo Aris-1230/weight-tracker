@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#4f7cff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="体重记录">
+<title>每日体重记录</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --primary: #4f7cff;
+    --primary-dark: #3a63e0;
+    --text: #1f2430;
+    --muted: #8a92a6;
+    --border: #e6e9f2;
+    --up: #ff5c5c;
+    --down: #22b573;
+    --target: #f5a623;
+    --shadow: 0 8px 24px rgba(31, 36, 48, .08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px 16px calc(60px + env(safe-area-inset-bottom));
+    max-width: 720px;
+    margin: 0 auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat { text-align: center; }
+  .stat .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .stat .value { font-size: 24px; font-weight: 700; }
+  .stat .unit { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .delta { font-size: 13px; margin-top: 4px; font-weight: 600; }
+  .delta.up { color: var(--up); }
+  .delta.down { color: var(--down); }
+  .input-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .input-row .field { flex: 1; min-width: 110px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 16px;
+    color: var(--text);
+    outline: none;
+    transition: border .15s;
+    background: #fff;
+  }
+  input:focus { border-color: var(--primary); }
+  button {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s;
+    white-space: nowrap;
+  }
+  button:hover { background: var(--primary-dark); }
+  .save-btn { margin-top: 18px; width: 100%; }
+  .chart-wrap { position: relative; }
+  svg { width: 100%; height: 240px; display: block; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; font-size: 14px; }
+  .rec { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px; border-bottom: 1px solid var(--border); }
+  .rec:last-child { border-bottom: none; }
+  .rec .date { font-size: 14px; }
+  .rec .w { font-size: 15px; font-weight: 600; }
+  .rec .r-delta { font-size: 12px; margin-left: 8px; }
+  .rec .del { background: none; color: var(--muted); font-size: 18px; padding: 4px 8px; }
+  .rec .del:hover { color: var(--up); background: none; }
+  .rec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .section-title { font-size: 15px; font-weight: 700; }
+  .clear { background: none; color: var(--muted); font-size: 12px; padding: 4px 8px; }
+  .clear:hover { color: var(--up); background: none; }
+  /* Segmented control */
+  .seg { display: inline-flex; background: #eef0f6; border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { background: none; color: var(--muted); padding: 6px 16px; font-size: 13px; border-radius: 8px; font-weight: 500; }
+  .seg button.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .seg button:hover { background: none; }
+  .seg button.active:hover { background: #fff; }
+  /* BMI */
+  .bmi-row { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+  .bmi-badge { padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 600; color: #fff; }
+  .bmi-hint { font-size: 12px; color: var(--muted); }
+  .settings-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+  .settings-grid .field { flex: 1; min-width: 110px; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  /* Install banner */
+  #installBar { display: none; background: var(--primary); color: #fff; padding: 12px 16px; border-radius: 12px; margin-bottom: 18px; align-items: center; justify-content: space-between; gap: 12px; }
+  #installBar button { background: #fff; color: var(--primary); padding: 8px 16px; font-size: 13px; }
+  #installBar .close { background: none; color: rgba(255,255,255,.8); font-size: 18px; padding: 0 4px; }
+  .hint-ios { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.6; display: none; }
+</style>
+</head>
+<body>
+  <h1>每日体重记录</h1>
+  <p class="sub">数据仅保存在本地浏览器，不会上传到任何服务器。</p>
+
+  <div id="installBar">
+    <span style="font-size:14px;">📲 添加到手机桌面，像 App 一样使用</span>
+    <span style="display:flex;gap:8px;align-items:center;">
+      <button onclick="doInstall()">安装</button>
+      <button class="close" onclick="document.getElementById('installBar').style.display='none'">×</button>
+    </span>
+  </div>
+
+  <!-- Stats + BMI -->
+  <div class="card">
+    <div class="stats">
+      <div class="stat">
+        <div class="label">最新体重</div>
+        <div class="value" id="latest">--<span class="unit"> kg</span></div>
+        <div class="delta" id="latestDelta"></div>
+      </div>
+      <div class="stat">
+        <div class="label">距目标</div>
+        <div class="value" id="toGoal">--<span class="unit"> kg</span></div>
+      </div>
+      <div class="stat">
+        <div class="label">记录天数</div>
+        <div class="value" id="count">0<span class="unit"> 天</span></div>
+      </div>
+    </div>
+    <div class="bmi-row" id="bmiRow" style="display:none; justify-content:center;">
+      <span class="bmi-hint">BMI</span>
+      <span class="value" id="bmiVal" style="font-size:20px;">--</span>
+      <span class="bmi-badge" id="bmiBadge">--</span>
+    </div>
+  </div>
+
+  <!-- Settings: goal & height -->
+  <div class="card">
+    <div class="section-title" style="margin-bottom:14px;">目标与身高</div>
+    <div class="settings-grid">
+      <div class="field">
+        <label for="goal">目标体重 (kg)</label>
+        <input type="number" id="goal" step="0.1" min="0" placeholder="例如 60" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="height">身高 (cm) · 用于 BMI</label>
+        <input type="number" id="height" step="0.1" min="0" placeholder="例如 170" inputmode="decimal">
+      </div>
+    </div>
+    <button class="save-btn" onclick="saveSettings()">保存设置</button>
+  </div>
+
+  <!-- Input -->
+  <div class="card">
+    <div class="section-title" style="margin-bottom:14px;">记录体重</div>
+    <div class="input-row">
+      <div class="field">
+        <label for="date">日期 · 默认今天</label>
+        <input type="date" id="date">
+      </div>
+      <div class="field">
+        <label for="weight">体重 (kg)</label>
+        <input type="number" id="weight" step="0.1" min="0" placeholder="例如 65.5" inputmode="decimal">
+      </div>
+    </div>
+    <button class="save-btn" onclick="save()">保存记录</button>
+  </div>
+
+  <!-- Chart -->
+  <div class="card">
+    <div class="row-between">
+      <div class="section-title">体重趋势</div>
+      <div class="seg" id="rangeSeg">
+        <button data-r="week">近一周</button>
+        <button data-r="month" class="active">近一月</button>
+        <button data-r="all">全部</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <svg id="chart" viewBox="0 0 600 240" preserveAspectRatio="none"></svg>
+      <div class="empty" id="chartEmpty">该时间段还没有记录～</div>
+    </div>
+  </div>
+
+  <!-- Records -->
+  <div class="card">
+    <div class="rec-head">
+      <div class="section-title">历史记录</div>
+      <button class="clear" onclick="clearAll()">清空全部</button>
+    </div>
+    <div id="records"></div>
+  </div>
+
+  <p class="hint-ios" id="iosHint">💡 iPhone 安装方法：在 Safari 中点击底部「分享」按钮 → 选择「添加到主屏幕」。</p>
+
+<script>
+const KEY = 'weight_tracker_data';
+const SET_KEY = 'weight_tracker_settings';
+let data = load(KEY, []);
+let settings = load(SET_KEY, { goal: null, height: null });
+let range = 'month';
+
+function load(k, def) {
+  try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; }
+}
+function persist() { localStorage.setItem(KEY, JSON.stringify(data)); }
+function persistSet() { localStorage.setItem(SET_KEY, JSON.stringify(settings)); }
+
+// ---- today helpers (local timezone, auto-refresh across midnight) ----
+function todayStr() {
+  const d = new Date();
+  const off = d.getTimezoneOffset() * 60000;
+  return new Date(d - off).toISOString().slice(0, 10);
+}
+const dateInput = document.getElementById('date');
+// Reset the date field to the current system date unless the user manually picked another day.
+function setToday(force) {
+  if (force || !dateInput.dataset.touched) dateInput.value = todayStr();
+}
+// Mark as manually changed so we don't override the user's chosen date.
+dateInput.addEventListener('change', () => { dateInput.dataset.touched = '1'; });
+// Re-sync to "today" when the app is reopened / refocused / becomes visible (e.g. installed PWA crossing midnight).
+window.addEventListener('focus', () => setToday(false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setToday(false); });
+
+// init inputs
+setToday(true);
+if (settings.goal != null) document.getElementById('goal').value = settings.goal;
+if (settings.height != null) document.getElementById('height').value = settings.height;
+
+function saveSettings() {
+  const g = parseFloat(document.getElementById('goal').value);
+  const h = parseFloat(document.getElementById('height').value);
+  settings.goal = (g > 0) ? g : null;
+  settings.height = (h > 0) ? h : null;
+  persistSet();
+  render();
+  flash('设置已保存');
+}
+
+function save() {
+  const date = document.getElementById('date').value;
+  const w = parseFloat(document.getElementById('weight').value);
+  if (!date) { alert('请选择日期'); return; }
+  if (!w || w <= 0) { alert('请输入有效体重'); return; }
+  const existing = data.find(d => d.date === date);
+  if (existing) existing.weight = w;
+  else data.push({ date, weight: w });
+  data.sort((a, b) => a.date.localeCompare(b.date));
+  persist();
+  document.getElementById('weight').value = '';
+  // reset date back to today for the next entry
+  delete dateInput.dataset.touched;
+  setToday(true);
+  render();
+}
+
+function del(date) { data = data.filter(d => d.date !== date); persist(); render(); }
+
+function clearAll() {
+  if (!data.length) return;
+  if (confirm('确定清空全部记录吗？此操作不可恢复。')) { data = []; persist(); render(); }
+}
+
+function fmtDelta(v) { if (v === 0) return '±0'; return (v > 0 ? '+' : '') + v.toFixed(1); }
+
+function filtered() {
+  if (range === 'all' || !data.length) return data;
+  const days = range === 'week' ? 7 : 30;
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - days + 1);
+  const cs = cutoff.toISOString().slice(0, 10);
+  return data.filter(d => d.date >= cs);
+}
+
+function bmiCategory(b) {
+  if (b < 18.5) return { t: '偏瘦', c: '#4f9dff' };
+  if (b < 24) return { t: '正常', c: '#22b573' };
+  if (b < 28) return { t: '超重', c: '#f5a623' };
+  return { t: '肥胖', c: '#ff5c5c' };
+}
+
+function flash(msg) {
+  const el = document.createElement('div');
+  el.textContent = msg;
+  el.style.cssText = 'position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#1f2430;color:#fff;padding:10px 20px;border-radius:20px;font-size:14px;z-index:99;opacity:0;transition:opacity .2s;';
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.style.opacity = '1');
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 1500);
+}
+
+function render() { renderStats(); renderChart(); renderRecords(); }
+
+function renderStats() {
+  const latestEl = document.getElementById('latest');
+  const deltaEl = document.getElementById('latestDelta');
+  const goalEl = document.getElementById('toGoal');
+  const countEl = document.getElementById('count');
+  countEl.innerHTML = data.length + '<span class="unit"> 天</span>';
+
+  if (!data.length) {
+    latestEl.innerHTML = '--<span class="unit"> kg</span>';
+    goalEl.innerHTML = '--<span class="unit"> kg</span>';
+    deltaEl.textContent = '';
+    document.getElementById('bmiRow').style.display = 'none';
+    return;
+  }
+  const latest = data[data.length - 1].weight;
+  latestEl.innerHTML = latest.toFixed(1) + '<span class="unit"> kg</span>';
+
+  if (data.length >= 2) {
+    const d = latest - data[data.length - 2].weight;
+    deltaEl.textContent = fmtDelta(d) + ' kg (较上次)';
+    deltaEl.className = 'delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : '');
+  } else deltaEl.textContent = '';
+
+  if (settings.goal != null) {
+    const diff = latest - settings.goal;
+    goalEl.innerHTML = (Math.abs(diff) < 0.05 ? '已达标 🎉' : fmtDelta(diff)) +
+      (Math.abs(diff) < 0.05 ? '' : '<span class="unit"> kg</span>');
+  } else {
+    goalEl.innerHTML = '未设置<span class="unit"></span>';
+  }
+
+  // BMI
+  const bmiRow = document.getElementById('bmiRow');
+  if (settings.height != null) {
+    const m = settings.height / 100;
+    const bmi = latest / (m * m);
+    const cat = bmiCategory(bmi);
+    document.getElementById('bmiVal').textContent = bmi.toFixed(1);
+    const badge = document.getElementById('bmiBadge');
+    badge.textContent = cat.t;
+    badge.style.background = cat.c;
+    bmiRow.style.display = 'flex';
+  } else {
+    bmiRow.style.display = 'none';
+  }
+}
+
+function renderChart() {
+  const svg = document.getElementById('chart');
+  const empty = document.getElementById('chartEmpty');
+  const view = filtered();
+  if (view.length < 1) { svg.style.display = 'none'; empty.style.display = 'block'; return; }
+  svg.style.display = 'block'; empty.style.display = 'none';
+
+  const W = 600, H = 240, padL = 40, padR = 16, padT = 20, padB = 28;
+  const weights = view.map(d => d.weight);
+  let min = Math.min(...weights), max = Math.max(...weights);
+  const goal = settings.goal;
+  if (goal != null) { min = Math.min(min, goal); max = Math.max(max, goal); }
+  if (min === max) { min -= 1; max += 1; }
+  const rng = max - min;
+  min -= rng * 0.15; max += rng * 0.15;
+
+  const n = view.length;
+  const x = i => padL + (n === 1 ? (W - padL - padR) / 2 : i * (W - padL - padR) / (n - 1));
+  const y = v => padT + (max - v) / (max - min) * (H - padT - padB);
+
+  let g = '';
+  for (let i = 0; i <= 4; i++) {
+    const val = max - (max - min) * i / 4;
+    const yy = padT + i * (H - padT - padB) / 4;
+    g += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#eef0f6" stroke-width="1"/>`;
+    g += `<text x="${padL - 6}" y="${yy + 4}" font-size="10" fill="#8a92a6" text-anchor="end">${val.toFixed(1)}</text>`;
+  }
+  // goal line
+  if (goal != null && goal >= min && goal <= max) {
+    const gy = y(goal);
+    g += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#f5a623" stroke-width="1.5" stroke-dasharray="5,4"/>`;
+    g += `<text x="${W - padR}" y="${gy - 5}" font-size="10" fill="#f5a623" text-anchor="end">目标 ${goal.toFixed(1)}</text>`;
+  }
+  const linePts = view.map((d, i) => `${x(i)},${y(d.weight)}`).join(' ');
+  const areaPts = `${x(0)},${H - padB} ${linePts} ${x(n - 1)},${H - padB}`;
+  g += `<polygon points="${areaPts}" fill="rgba(79,124,255,.1)"/>`;
+  g += `<polyline points="${linePts}" fill="none" stroke="#4f7cff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  view.forEach((d, i) => {
+    g += `<circle cx="${x(i)}" cy="${y(d.weight)}" r="3.5" fill="#fff" stroke="#4f7cff" stroke-width="2"/>`;
+    if (n <= 8 || i % Math.ceil(n / 7) === 0 || i === n - 1) {
+      g += `<text x="${x(i)}" y="${H - padB + 16}" font-size="9" fill="#8a92a6" text-anchor="middle">${d.date.slice(5)}</text>`;
+    }
+  });
+  svg.innerHTML = g;
+}
+
+function renderRecords() {
+  const el = document.getElementById('records');
+  if (!data.length) { el.innerHTML = '<div class="empty">暂无记录</div>'; return; }
+  let html = '';
+  for (let i = data.length - 1; i >= 0; i--) {
+    const d = data[i];
+    let deltaHtml = '';
+    if (i > 0) {
+      const diff = d.weight - data[i - 1].weight;
+      const cls = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
+      deltaHtml = `<span class="r-delta delta ${cls}">${fmtDelta(diff)}</span>`;
+    }
+    html += `<div class="rec">
+      <span class="date">${d.date}</span>
+      <span style="display:flex;align-items:center;">
+        <span class="w">${d.weight.toFixed(1)} kg</span>${deltaHtml}
+        <button class="del" onclick="del('${d.date}')" title="删除">×</button>
+      </span>
+    </div>`;
+  }
+  el.innerHTML = html;
+}
+
+// range switch
+document.getElementById('rangeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  range = b.dataset.r;
+  [...document.querySelectorAll('#rangeSeg button')].forEach(x => x.classList.toggle('active', x === b));
+  renderChart();
+});
+
+document.getElementById('weight').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+
+/* ---------- PWA ---------- */
+// Register standard external service worker for offline + installability
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.log('SW register failed:', err));
+  });
+}
+
+// Install prompt
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); deferredPrompt = e;
+  document.getElementById('installBar').style.display = 'flex';
+});
+function doInstall() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.finally(() => {
+      deferredPrompt = null;
+      document.getElementById('installBar').style.display = 'none';
+    });
+  }
+}
+// iOS Safari: show manual hint
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+if (isIOS && !standalone) document.getElementById('iosHint').style.display = 'block';
+
+render();
+</script>
+</body>
+</html>
